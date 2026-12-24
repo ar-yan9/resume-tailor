@@ -1,0 +1,18 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      ENVIRONMENT: development
+      SECRET_KEY: local-development-secret-key-change-me-32chars
+      IP_HASH_SECRET: local-development-ip-salt
+      DATABASE_URL: sqlite:////data/resume_tailor.db
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      COOKIE_SECURE: "false"
+    volumes:
+      - resume-data:/data
+
+volumes:
+  resume-data:
