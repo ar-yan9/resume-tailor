@@ -255,6 +255,8 @@ button.small {
 }
 
 button.link {
+  display: block;
+  text-align: left;
   border: none;
   padding: 0;
   background: none;
