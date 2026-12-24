@@ -16,6 +16,7 @@ from ..deps import get_current_user
 from ..models import User
 from ..schemas import CertificateDraft, ProjectDraft
 from ..services.certificate_parse import parse_certificate_text
+from ..services.ocr import image_text
 from ..services.github_import import GitHubImportError, import_repo
 from ..services.resume_parse import parse_resume
 from ..services.text_extract import ExtractionError, extract_text
@@ -49,16 +50,22 @@ async def import_resume(file: UploadFile = File(...), user: User = Depends(get_c
 async def import_certificate(file: UploadFile = File(...), user: User = Depends(get_current_user)):
     data = await _read(file)
     name = (file.filename or "").lower()
-    if name.endswith((".png", ".jpg", ".jpeg", ".webp", ".heic")):
-        # No OCR on this server, and guessing from an image would be inventing
-        # facts. Say so plainly and let the user type the four fields.
-        return CertificateDraft(
-            confidence="low",
-            warnings=[
-                "Images are not read automatically here. Type the title, issuer, date and "
-                "credential ID from the certificate, or upload the PDF version."
-            ],
-        )
+    is_image = name.endswith((".png", ".jpg", ".jpeg", ".webp", ".heic", ".bmp", ".tif", ".tiff"))
+
+    if is_image:
+        try:
+            text = image_text(data)
+        except ExtractionError as exc:
+            # Nothing usable was read. Return an empty draft with the reason, so
+            # the user fills the four fields rather than trusting a guess.
+            return CertificateDraft(confidence="low", warnings=[str(exc)])
+        parsed = parse_certificate_text(text)
+        parsed["confidence"] = {"high": "medium", "medium": "low"}.get(parsed["confidence"], "low")
+        parsed["warnings"] = [
+            "These fields were read from an image with OCR, so check each one against the certificate."
+        ] + parsed["warnings"]
+        return CertificateDraft(**parsed)
+
     try:
         text = extract_text(file.filename or "", data)
     except ExtractionError as exc:

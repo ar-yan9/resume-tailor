@@ -112,9 +112,9 @@ export default function ImportPanel({ profile, onMerge }: Props) {
         <div>
           <span className="label">Certificate</span>
           <p className="muted" style={{ fontSize: 13.5 }}>
-            Drop a certificate PDF and the issuer, title, date, credential ID and verify link are read
-            from it. Images are not read: this server has no OCR, so it will ask you to type the fields
-            rather than guess.
+            Drop the certificate PDF, photo or screenshot. The issuer, title, date, credential ID and
+            verify link are read with local OCR, then shown here for you to check. If nothing readable
+            comes out, it asks you to type the fields rather than guess.
           </p>
           <input
             type="file"
