@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import logging
+import time
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import select
@@ -62,6 +65,16 @@ def create_app() -> FastAPI:
             allow_headers=["*"],
         )
 
+    @app.exception_handler(SQLAlchemyError)
+    async def database_unavailable(request: Request, exc: SQLAlchemyError):
+        logger.error("database error on %s: %s", request.url.path, exc.__class__.__name__)
+        return JSONResponse(
+            status_code=503,
+            content={
+                "detail": "The database is not reachable right now. Nothing was saved. Try again in a moment."
+            },
+        )
+
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
         response = await call_next(request)
@@ -100,8 +113,24 @@ def create_app() -> FastAPI:
 
     @app.on_event("startup")
     def on_startup() -> None:
-        Base.metadata.create_all(bind=engine)
-        seed_admin()
+        # A database that is still waking up should not stop the app from
+        # starting: the API then answers 503 with a plain message instead of the
+        # whole service refusing to boot.
+        last_error: Exception | None = None
+        for attempt in range(3):
+            try:
+                Base.metadata.create_all(bind=engine)
+                last_error = None
+                break
+            except SQLAlchemyError as exc:  # pragma: no cover - needs a broken DB
+                last_error = exc
+                logger.warning("database not ready (attempt %s): %s", attempt + 1, exc.__class__.__name__)
+                time.sleep(2)
+        if last_error is None:
+            try:
+                seed_admin()
+            except SQLAlchemyError as exc:  # pragma: no cover
+                logger.warning("admin seeding skipped: %s", exc.__class__.__name__)
         logger.info("Resume Tailor started")
 
     return app
