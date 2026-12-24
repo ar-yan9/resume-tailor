@@ -30,18 +30,19 @@ def _application(client, strong_jd):
     ).json()
 
 
-def test_first_build_and_download_are_free_then_the_gate_closes(user_client, full_profile, strong_jd, github):
+def test_first_resume_is_free_including_every_download(user_client, full_profile, strong_jd, github):
     _profile(user_client, full_profile)
     application = _application(user_client, strong_jd)
 
-    first = user_client.post("/api/build", json={"application_id": application["id"]})
-    assert first.status_code == 200
-    document = first.json()["document"]
+    build = user_client.post("/api/build", json={"application_id": application["id"]})
+    assert build.status_code == 200
+    document = build.json()["document"]
 
-    download = user_client.post(
-        "/api/export/pdf", json={"document": document, "application_id": application["id"]}
-    )
-    assert download.status_code == 200
+    for fmt in ("pdf", "docx", "txt"):
+        response = user_client.post(
+            f"/api/export/{fmt}", json={"document": document, "application_id": application["id"]}
+        )
+        assert response.status_code == 200, fmt
 
     blocked = user_client.post("/api/build", json={"application_id": application["id"]})
     assert blocked.status_code == 403
@@ -54,9 +55,9 @@ def test_first_build_and_download_are_free_then_the_gate_closes(user_client, ful
 def test_check_fails_while_the_count_has_not_moved(user_client, full_profile, strong_jd, github):
     _profile(user_client, full_profile)
     application = _application(user_client, strong_jd)
-    user_client.post("/api/build", json={"application_id": application["id"]})
-    user_client.post("/api/build", json={"application_id": application["id"]})
-    # The third build is what shows the popup, so it is where the baseline is taken.
+    document = user_client.post("/api/build", json={"application_id": application["id"]}).json()["document"]
+    user_client.post("/api/export/pdf", json={"document": document, "application_id": application["id"]})
+    # The next build is what shows the popup, so it is where the baseline is taken.
     assert user_client.post("/api/build", json={"application_id": application["id"]}).status_code == 403
 
     check = user_client.post("/api/meta/star-gate/check")
@@ -73,8 +74,8 @@ def test_check_fails_while_the_count_has_not_moved(user_client, full_profile, st
 def test_check_passes_when_the_count_goes_up(user_client, full_profile, strong_jd, github):
     _profile(user_client, full_profile)
     application = _application(user_client, strong_jd)
-    user_client.post("/api/build", json={"application_id": application["id"]})
-    user_client.post("/api/build", json={"application_id": application["id"]})
+    document = user_client.post("/api/build", json={"application_id": application["id"]}).json()["document"]
+    user_client.post("/api/export/pdf", json={"document": document, "application_id": application["id"]})
     assert user_client.post("/api/build", json={"application_id": application["id"]}).status_code == 403
 
     github["stars"] = 6
@@ -91,8 +92,8 @@ def test_github_failure_says_still_checking_and_keeps_the_app_working(
 ):
     _profile(user_client, full_profile)
     application = _application(user_client, strong_jd)
-    user_client.post("/api/build", json={"application_id": application["id"]})
-    user_client.post("/api/build", json={"application_id": application["id"]})
+    document = user_client.post("/api/build", json={"application_id": application["id"]}).json()["document"]
+    user_client.post("/api/export/pdf", json={"document": document, "application_id": application["id"]})
     assert user_client.post("/api/build", json={"application_id": application["id"]}).status_code == 403
 
     github["stars"] = stargate.StarUnavailable("down")
