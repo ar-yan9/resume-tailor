@@ -12,10 +12,8 @@ def free_run(monkeypatch):
     """These tests exercise the resume flow, not the star gate, so the gate is
     switched off here and tested on its own in test_star_gate.py."""
     import app.routers.build as build_router
-    import app.routers.exports as export_router
 
     monkeypatch.setattr(build_router, "requires_gate", lambda user: False)
-    monkeypatch.setattr(export_router, "requires_gate", lambda user: False)
 
 
 def _save_profile(client, profile):
