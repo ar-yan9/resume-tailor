@@ -14,6 +14,7 @@ from ..services.build import build_document
 from ..services.bullets import rewrite_bullets
 from ..services.cover_letter import build_cover_letter
 from ..services.rubric import evaluate
+from ..services.stargate import StarUnavailable, ensure_baseline, gate_detail, requires_gate
 from .profile import load_profile
 
 router = APIRouter(prefix="/api/build", tags=["build"])
@@ -25,6 +26,14 @@ def build(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if requires_gate(user):
+        try:
+            ensure_baseline(user, db)
+        except StarUnavailable:
+            # The gate still applies; the popup shows the baseline once GitHub answers.
+            pass
+        raise HTTPException(status_code=403, detail=gate_detail(user))
+
     profile = load_profile(db, user)
     data = ProfileData.model_validate(profile.data or {}).model_dump()
 
@@ -42,6 +51,7 @@ def build(
         summary_override=payload.summary_override,
     )
     result = evaluate(document, analysis, payload.template)
+    user.builds_used += 1
     db.add(AccessEvent(user_id=user.id, ip_hash=user.last_ip_hash or "", action="resume.build"))
     db.commit()
     return BuildOut(

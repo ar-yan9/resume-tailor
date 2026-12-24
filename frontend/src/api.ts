@@ -97,6 +97,15 @@ export const api = {
   deleteVersion: (id: number) => request<{ ok: boolean }>(`/api/versions/${id}`, { method: "DELETE" }),
 
   meta: () => request<Meta>("/api/meta"),
+  starGateState: () =>
+    request<{ repo: string; baseline: number | null; unlocked: boolean; required: boolean; unavailable: boolean; note: string }>(
+      "/api/meta/star-gate",
+    ),
+  starGateCheck: () =>
+    request<{ passed: boolean; baseline: number | null; current: number | null; reason?: string; note: string }>(
+      "/api/meta/star-gate/check",
+      { method: "POST" },
+    ),
   stars: () => request<{ repo: string; stars: number | null }>("/api/meta/stars"),
   adminOverview: () => request<AdminOverview>("/api/admin/overview"),
 

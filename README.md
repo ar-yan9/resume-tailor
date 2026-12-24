@@ -16,7 +16,7 @@ the things recruiters look for, show you each one, and hold the download until t
 |---|---|
 | 1 | **Job description parsing** into must-have and nice-to-have skills, with the gaps in your resume listed separately |
 | 2 | **Old resume import** from PDF, DOCX or TXT (LinkedIn's PDF export included), parsed into sections and used to fill the form |
-| 3 | **Certificate import** from a PDF: issuer, title, date, credential ID and verify link read from the document |
+| 3 | **Certificate import** from a PDF or a photo/screenshot (jpg, png): issuer, title, date, credential ID and verify link read from the document with local OCR |
 | 4 | **Project import** from a GitHub link: name, stack, description and draft bullets from the repository |
 | 5 | **Bullet rewriting** that turns "Responsible for X" into a verb-first bullet, and asks you for a number instead of inventing one |
 | 6 | **Keyword stuffing detection**, because repeating the job description hurts real parsers |
@@ -24,7 +24,7 @@ the things recruiters look for, show you each one, and hold the download until t
 | 8 | **PDF, DOCX and plain text export**, named like `Kumar_Resume_Acme.pdf` |
 | 9 | **Saved versions** per application, so an older resume can be reopened |
 | 10 | **Truth guard**: imports arrive as drafts, nothing is saved until you confirm it, and no text is generated from a model |
-| 11 | **Star button** in the header with the live star count |
+| 11 | **Star button** in the header with the live star count, and a star gate after the first free resume |
 | 12 | **Cover letter** built from the same confirmed facts |
 | 13 | **Accounts** with a real database, so you come back to your own data |
 | 14 | **Owner-only usage view**: accounts, sign-ins, and a keyed hash of the IP address. Never shown to users, never linked from the app |
@@ -48,12 +48,25 @@ The download is gated at **95/100**. The points, and why each one exists:
 
 The server recomputes the score on every export, so the gate is not a disabled button on a page.
 
+## The star gate
+
+The first resume is free: one build and one download of it. After that, building or exporting opens a
+popup that asks you to star the repository, then checks the star count with GitHub.
+
+- The count from the moment the popup first appeared is remembered as the baseline; the check passes
+  only when the count is higher.
+- If GitHub is slow or rate limited the popup says "still checking" and lets you retry. Only that build
+  is held; the rest of the app keeps working.
+- The check proves the count went up, not who starred. Knowing the person would need their GitHub
+  sign-in, so the app says that in one line and does not pretend to know who you are.
+- The owner account is exempt, so the app can be demonstrated without starring it.
+
 ## Stack
 
 - **Backend**: FastAPI, SQLAlchemy 2, SQLite locally and PostgreSQL in production, Argon2id password
-  hashing, JWT session cookie, pypdf for PDF text, python-docx and reportlab for exports, httpx for the
-  GitHub API. No model calls, no API keys, no network calls except GitHub's public API when you paste a
-  repository link.
+  hashing, JWT session cookie, pypdf for PDF text, Tesseract through pytesseract for images,
+  python-docx and reportlab for exports, httpx for the GitHub API. No model calls, no API keys, no
+  network calls except GitHub's public API when you paste a repository link.
 - **Frontend**: Vite, React, TypeScript, plain CSS. No UI framework and no chart library.
 - **Tests**: pytest on the backend, Vitest and Testing Library on the frontend.
 
@@ -61,6 +74,21 @@ Chosen because it is a stack you can explain in an interview: HTTP, sessions, a 
 parsing, and server-side rendering of documents.
 
 ## Run it locally
+
+Backend:
+
+OCR needs the Tesseract binary (the python wrapper is already in `requirements.txt`):
+
+```bash
+# Ubuntu / Debian
+sudo apt-get install tesseract-ocr
+# macOS
+brew install tesseract
+# Windows: install from https://github.com/UB-Mannheim/tesseract/wiki
+```
+
+Without it the app still runs; certificate images then return a clear message and the manual
+four-field form instead of a guess.
 
 Backend:
 
@@ -114,7 +142,7 @@ cd frontend && npm run typecheck
 ```
 
 Backend tests build real files: a valid PDF, a valid DOCX with a header, a PDF with no text layer (the
-scanned case), UTF-8 and Windows-1252 text. They cover parsing, scoring, the export gate, account
+scanned case), UTF-8 and Windows-1252 text, and a generated certificate image that goes through OCR. They cover parsing, scoring, the export gate, account
 isolation, the owner view returning 404 to everyone else, and the GitHub import against a stubbed
 transport.
 
@@ -164,8 +192,9 @@ frontend/
 
 - Keyword matching is literal against a curated vocabulary plus a small alias list. "RESTful services"
   and "REST APIs" are the same skill here; "built APIs" is not.
-- Certificate images are not read: there is no OCR on the server, so the app asks you to type those
-  fields rather than guess.
+- Certificate images go through Tesseract on the server. OCR misreads things: the draft is marked
+  "read with OCR" and every field is editable, and when the picture has no readable text the app says
+  so and asks you to type the fields rather than guess.
 - The cover letter is assembled from templates and your confirmed facts. It will not sound like a
   human wrote it from scratch, and it will not invent an achievement.
 - The rubric measures the document, not the candidate. A 97 here means the resume is clean and

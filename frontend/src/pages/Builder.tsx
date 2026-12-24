@@ -5,6 +5,7 @@ import JobPanel from "../components/JobPanel";
 import ProfileForm from "../components/ProfileForm";
 import ResumePreview from "../components/ResumePreview";
 import ScorePanel from "../components/ScorePanel";
+import StarGateModal from "../components/StarGateModal";
 import type { Application, BuildResult, ProfileData } from "../types";
 
 interface Props {
@@ -40,6 +41,23 @@ export default function Builder({
   const [message, setMessage] = useState("");
   const [coverLetter, setCoverLetter] = useState("");
   const [savedProfile, setSavedProfile] = useState(false);
+  const [gate, setGate] = useState<{
+    open: boolean;
+    repo: string;
+    baseline: number | null;
+    retry: () => void;
+  }>({ open: false, repo: "ar-yan9/resume-tailor", baseline: null, retry: () => {} });
+
+  const handleStarGate = (err: unknown, retry: () => void) => {
+    if (err instanceof ApiError && err.status === 403) {
+      const detail = err.detail as { code?: string; repo?: string; baseline?: number | null };
+      if (detail?.code === "star_gate") {
+        setGate({ open: true, repo: detail.repo ?? "ar-yan9/resume-tailor", baseline: detail.baseline ?? null, retry });
+        return true;
+      }
+    }
+    return false;
+  };
 
   useEffect(() => {
     if (step === "export" && !build) setStep("score");
@@ -67,6 +85,7 @@ export default function Builder({
       setBuild(result);
       setStep("score");
     } catch (err) {
+      if (handleStarGate(err, runBuild)) return;
       setMessage(err instanceof ApiError ? String(err.detail) : "Could not build the resume");
     } finally {
       setBusy(false);
@@ -85,6 +104,7 @@ export default function Builder({
       });
       setMessage(`Downloaded the ${format.toUpperCase()}.`);
     } catch (err) {
+      if (handleStarGate(err, () => exportAs(format))) return;
       if (err instanceof ApiError && err.status === 409) {
         const detail = err.detail as { message?: string };
         setMessage(detail?.message ?? "The score dropped below the gate. Rebuild and try again.");
@@ -154,6 +174,17 @@ export default function Builder({
       </ul>
 
       {message && <div className="banner soft">{message}</div>}
+
+      <StarGateModal
+        open={gate.open}
+        repo={gate.repo}
+        baseline={gate.baseline}
+        onClose={() => setGate({ ...gate, open: false })}
+        onPassed={() => {
+          setGate({ ...gate, open: false });
+          gate.retry();
+        }}
+      />
 
       {step === "job" && (
         <JobPanel

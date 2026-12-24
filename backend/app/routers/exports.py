@@ -15,6 +15,7 @@ from ..services.render_docx import render_docx
 from ..services.render_pdf import render_pdf
 from ..services.render_txt import render_txt
 from ..services.rubric import THRESHOLD, evaluate
+from ..services.stargate import StarUnavailable, ensure_baseline, gate_detail, requires_gate
 
 router = APIRouter(prefix="/api/export", tags=["export"])
 
@@ -42,6 +43,13 @@ def export(
 ):
     if fmt not in MEDIA:
         raise HTTPException(status_code=404, detail="Unknown format")
+
+    if requires_gate(user):
+        try:
+            ensure_baseline(user, db)
+        except StarUnavailable:
+            pass
+        raise HTTPException(status_code=403, detail=gate_detail(user))
 
     analysis: dict = {}
     company = ""
@@ -77,6 +85,7 @@ def export(
     else:
         body = render_txt(payload.document)
 
+    user.exports_used += 1
     db.add(AccessEvent(user_id=user.id, ip_hash=user.last_ip_hash or "", action=f"export.{fmt}"))
     db.commit()
 

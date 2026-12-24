@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -24,6 +24,13 @@ class User(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     login_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     last_ip_hash: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+    # Star gate: the first build is free; after that the user has to star the
+    # repo. The baseline is the star count at the moment the popup first showed.
+    builds_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    exports_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    star_unlocked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    star_baseline: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     profile: Mapped["Profile"] = relationship(back_populates="user", uselist=False)
 

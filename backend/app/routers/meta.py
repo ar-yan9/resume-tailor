@@ -5,9 +5,14 @@ from __future__ import annotations
 import time
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 
 from ..config import get_settings
+from ..db import get_db
+from ..deps import get_current_user
+from ..models import User
+from ..services import stargate
 from ..services.rubric import LABELS, MAX_POINTS, THRESHOLD
 
 router = APIRouter(prefix="/api/meta", tags=["meta"])
@@ -54,6 +59,49 @@ def meta():
             "nothing is sent to an AI service."
         ),
     }
+
+
+@router.get("/star-gate")
+def star_gate_state(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    settings = get_settings()
+    baseline = user.star_baseline
+    unavailable = False
+    if baseline is None and not user.star_unlocked:
+        try:
+            baseline = stargate.ensure_baseline(user, db)
+        except stargate.StarUnavailable:
+            unavailable = True
+    return {
+        "repo": settings.github_repo,
+        "baseline": baseline,
+        "unlocked": user.star_unlocked,
+        "required": stargate.requires_gate(user),
+        "unavailable": unavailable,
+        "note": (
+            "This checks that the star count went up, not who starred. "
+            "Knowing the person would need their GitHub sign-in."
+        ),
+    }
+
+
+@router.post("/star-gate/check")
+def star_gate_check(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    try:
+        result = stargate.check(user, db)
+    except stargate.StarUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "github_unavailable",
+                "message": "Still checking: GitHub did not answer. Try again in a moment.",
+            },
+        )
+    result["repo"] = get_settings().github_repo
+    result["note"] = (
+        "This checks that the star count went up, not who starred. "
+        "Knowing the person would need their GitHub sign-in."
+    )
+    return result
 
 
 @router.get("/stars")
