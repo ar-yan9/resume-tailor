@@ -236,10 +236,21 @@ def _parse_education(lines: list[str]) -> list[dict]:
             org_match = re.search(r"(?:—|–| - |\bat\b|\bfrom\b)\s*([A-Z][A-Za-z .&']{3,60})", stripped) or re.search(
                 r",\s*([A-Z][A-Za-z .&']{3,60})", stripped
             )
+            degree = stripped[:160]
+            org = org_match.group(1).strip() if org_match else ""
+            if org and org.lower() in degree.lower():
+                # "MCA - Amity University" should not come out as
+                # "MCA - Amity University — Amity University" in the resume.
+                degree = re.sub(
+                    r"\s*(?:—|–| - |,|\bat\b|\bfrom\b)\s*" + re.escape(org) + r"\s*$",
+                    "",
+                    degree,
+                    flags=re.IGNORECASE,
+                ).strip(" ,-–—")
             entries.append(
                 {
-                    "degree": stripped[:160],
-                    "org": org_match.group(1).strip() if org_match else "",
+                    "degree": degree,
+                    "org": org,
                     "start": date_match.group(1) if date_match else "",
                     "end": date_match.group(2) if date_match else "",
                     "details": "",
