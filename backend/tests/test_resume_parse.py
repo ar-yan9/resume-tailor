@@ -51,3 +51,17 @@ def test_empty_input_warns_instead_of_inventing():
     parsed = parse_resume("")
     assert parsed["draft"]["experience"] == []
     assert parsed["warnings"]
+
+
+def test_education_dates_on_the_next_line():
+    text = """Aryan Kumar
+aryan@example.com
+
+EDUCATION
+MCA, Computer Applications - Amity University
+2025 - 2027
+"""
+    draft = parse_resume(text)["draft"]
+    entry = draft["education"][0]
+    assert entry["start"] == "2025"
+    assert entry["end"] == "2027"
