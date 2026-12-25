@@ -5,7 +5,7 @@ import JobPanel from "../components/JobPanel";
 import ProfileForm from "../components/ProfileForm";
 import ResumePreview from "../components/ResumePreview";
 import ScorePanel from "../components/ScorePanel";
-import StarGateModal from "../components/StarGateModal";
+import StarPromptCard, { starPromptDismissed } from "../components/StarPromptCard";
 import type { Application, BuildResult, ProfileData } from "../types";
 
 interface Props {
@@ -41,23 +41,7 @@ export default function Builder({
   const [message, setMessage] = useState("");
   const [coverLetter, setCoverLetter] = useState("");
   const [savedProfile, setSavedProfile] = useState(false);
-  const [gate, setGate] = useState<{
-    open: boolean;
-    repo: string;
-    baseline: number | null;
-    retry: () => void;
-  }>({ open: false, repo: "ar-yan9/resume-tailor", baseline: null, retry: () => {} });
-
-  const handleStarGate = (err: unknown, retry: () => void) => {
-    if (err instanceof ApiError && err.status === 403) {
-      const detail = err.detail as { code?: string; repo?: string; baseline?: number | null };
-      if (detail?.code === "star_gate") {
-        setGate({ open: true, repo: detail.repo ?? "ar-yan9/resume-tailor", baseline: detail.baseline ?? null, retry });
-        return true;
-      }
-    }
-    return false;
-  };
+  const [showStarPrompt, setShowStarPrompt] = useState(false);
 
   useEffect(() => {
     if (step === "export" && !build) setStep("score");
@@ -85,7 +69,6 @@ export default function Builder({
       setBuild(result);
       setStep("score");
     } catch (err) {
-      if (handleStarGate(err, runBuild)) return;
       setMessage(err instanceof ApiError ? String(err.detail) : "Could not build the resume");
     } finally {
       setBusy(false);
@@ -103,8 +86,8 @@ export default function Builder({
         template,
       });
       setMessage(`Downloaded the ${format.toUpperCase()}.`);
+      if (!starPromptDismissed()) setShowStarPrompt(true);
     } catch (err) {
-      if (handleStarGate(err, () => exportAs(format))) return;
       if (err instanceof ApiError && err.status === 409) {
         const detail = err.detail as { message?: string };
         setMessage(detail?.message ?? "The score dropped below the gate. Rebuild and try again.");
@@ -175,16 +158,7 @@ export default function Builder({
 
       {message && <div className="banner soft">{message}</div>}
 
-      <StarGateModal
-        open={gate.open}
-        repo={gate.repo}
-        baseline={gate.baseline}
-        onClose={() => setGate({ ...gate, open: false })}
-        onPassed={() => {
-          setGate({ ...gate, open: false });
-          gate.retry();
-        }}
-      />
+
 
       {step === "job" && (
         <JobPanel
@@ -220,6 +194,7 @@ export default function Builder({
 
       {step === "score" && (
         <div className="split">
+          <div className="stack">
           <ScorePanel
             build={build}
             template={template}
@@ -231,6 +206,10 @@ export default function Builder({
             busy={busy}
             message={message}
           />
+          {showStarPrompt && (
+            <StarPromptCard repo="ar-yan9/resume-tailor" onDismiss={() => setShowStarPrompt(false)} />
+          )}
+          </div>
           <div>
             <span className="label">Resume</span>
             {build ? (
@@ -271,6 +250,7 @@ export default function Builder({
 
       {step === "export" && build && (
         <div className="split">
+          <div className="stack">
           <ScorePanel
             build={build}
             template={template}
@@ -282,6 +262,10 @@ export default function Builder({
             busy={busy}
             message={message}
           />
+          {showStarPrompt && (
+            <StarPromptCard repo="ar-yan9/resume-tailor" onDismiss={() => setShowStarPrompt(false)} />
+          )}
+          </div>
           <div>
             <span className="label">Final resume</span>
             <ResumePreview document={build.document} template={template} />
