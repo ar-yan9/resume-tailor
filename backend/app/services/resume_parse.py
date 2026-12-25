@@ -219,14 +219,23 @@ def _parse_projects(lines: list[str]) -> list[dict]:
 
 
 def _parse_education(lines: list[str]) -> list[dict]:
+    """Education entries usually put the dates on the line under the degree, so
+    look at the next couple of lines for them too."""
     entries: list[dict] = []
-    for line in lines:
+    for index, line in enumerate(lines):
         stripped = line.strip()
         if not stripped:
             continue
         if any(hint in stripped.lower() for hint in DEGREE_HINTS):
             date_match = DATE_RANGE_RE.search(stripped)
-            org_match = re.search(r"(?:,|\bat\b|\bfrom\b)\s*([A-Z][A-Za-z .&']{3,60})", stripped)
+            if not date_match:
+                for follow in lines[index + 1: index + 3]:
+                    date_match = DATE_RANGE_RE.search(follow)
+                    if date_match:
+                        break
+            org_match = re.search(r"(?:—|–| - |\bat\b|\bfrom\b)\s*([A-Z][A-Za-z .&']{3,60})", stripped) or re.search(
+                r",\s*([A-Z][A-Za-z .&']{3,60})", stripped
+            )
             entries.append(
                 {
                     "degree": stripped[:160],
@@ -248,11 +257,24 @@ def _parse_certifications(lines: list[str]) -> list[dict]:
         if not stripped or len(stripped) < 4:
             continue
         parsed = parse_certificate_text(stripped)
+        title = parsed["title"] or stripped[:120]
+        issuer = parsed["issuer"]
+        date = parsed["date"]
+        # A single-line entry often reads "Title - Issuer - Date"; split it so the
+        # fields land in the right places.
+        if " - " in title:
+            parts = [part.strip() for part in title.split(" - ") if part.strip()]
+            title = parts[0]
+            for part in parts[1:]:
+                if not date and re.search(r"\b(19|20)\d{2}\b", part):
+                    date = part
+                elif not issuer:
+                    issuer = part
         entries.append(
             {
-                "title": parsed["title"] or stripped[:120],
-                "issuer": parsed["issuer"],
-                "date": parsed["date"],
+                "title": title[:120],
+                "issuer": issuer,
+                "date": date,
                 "credential_id": parsed["credential_id"],
                 "url": parsed["url"],
             }
