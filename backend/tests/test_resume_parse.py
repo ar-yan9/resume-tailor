@@ -65,3 +65,16 @@ MCA, Computer Applications - Amity University
     entry = draft["education"][0]
     assert entry["start"] == "2025"
     assert entry["end"] == "2027"
+
+
+def test_institution_is_not_repeated_in_the_degree():
+    text = """Aryan Kumar
+aryan@example.com
+
+EDUCATION
+MCA, Computer Applications - Amity University
+2025 - 2027
+"""
+    entry = parse_resume(text)["draft"]["education"][0]
+    assert entry["degree"] == "MCA, Computer Applications"
+    assert entry["org"] == "Amity University"
