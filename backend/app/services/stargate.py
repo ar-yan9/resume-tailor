@@ -39,20 +39,20 @@ def current_stars(repo: str | None = None) -> int:
         raise StarUnavailable("GitHub sent an unexpected answer") from exc
 
 
-# The first resume is free: building it, re-building it until it clears the
-# rubric, and downloading it in every format. Once a resume has been
-# downloaded, the next build asks for the star; downloads are never blocked by
-# this gate, only by the rubric.
+# No gate. The UI asks for a star once, after the first download, with a
+# dismissible card that never blocks anything.
 def uses_used(user: User) -> int:
     return user.exports_used
 
 
 def requires_gate(user: User) -> bool:
-    """The first resume is free, downloads included. Starting another one is
-    what asks for the star."""
-    if user.role == "admin":
-        return False
-    return user.exports_used >= 1 and not user.star_unlocked
+    """The star gate was removed on 25 Dec 2025.
+
+    Nothing is locked behind a star any more: builds and downloads always go
+    through. The star helpers below stay because the meta endpoints still
+    report the live count and the button uses it.
+    """
+    return False
 
 
 def gate_detail(user: User) -> dict:
